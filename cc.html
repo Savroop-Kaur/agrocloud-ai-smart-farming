@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgroCloud AI – Smart Farming Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500;600;700;800;900&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { outfit: ['Outfit','sans-serif'], playfair: ['Playfair Display','serif'] },
+                    colors: {
+                        soil: { 50:'#f5f2eb',100:'#e8e2d4',200:'#d1c7ab',300:'#b5a57c',400:'#9a8555',500:'#7d6a3a',600:'#5e5028',700:'#453b1e',800:'#2d2714',900:'#1a1710' },
+                        grove: { 50:'#edfcf2',100:'#d3f8e0',200:'#aaf0c5',300:'#73e2a3',400:'#3acc7d',500:'#1db063',600:'#158d4f',700:'#117140',800:'#105a34',900:'#0d4a2b' },
+                        amber: { 400:'#f6ad35',500:'#e8951a',600:'#c67a10' },
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --bg: #0a140e;
+            --bg-card: #111f17;
+            --bg-card-hover: #182a1f;
+            --fg: #e8f0eb;
+            --fg-muted: #7a9484;
+            --accent: #3acc7d;
+            --accent-warm: #f6ad35;
+            --border: #1e3327;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        html { scroll-behavior: smooth; }
+        body { font-family:'Outfit',sans-serif; background:var(--bg); color:var(--fg); overflow-x:hidden; }
+        ::selection { background:var(--accent); color:#0a140e; }
+        ::-webkit-scrollbar { width:6px; }
+        ::-webkit-scrollbar-track { background:var(--bg); }
+        ::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+        ::-webkit-scrollbar-thumb:hover { background:var(--accent); }
+
+        .page { display:none; opacity:0; transform:translateY(20px); transition:opacity .5s ease, transform .5s ease; }
+        .page.active { display:block; opacity:1; transform:translateY(0); }
+
+        /* Animated background blobs */
+        .bg-blob {
+            position:fixed; border-radius:50%; filter:blur(120px); pointer-events:none; z-index:0;
+            animation: blobFloat 20s ease-in-out infinite alternate;
+        }
+        @keyframes blobFloat {
+            0% { transform:translate(0,0) scale(1); }
+            33% { transform:translate(30px,-50px) scale(1.1); }
+            66% { transform:translate(-20px,30px) scale(0.9); }
+            100% { transform:translate(10px,-20px) scale(1.05); }
+        }
+
+        /* Grain overlay */
+        .grain::after {
+            content:''; position:fixed; inset:0; pointer-events:none; z-index:1;
+            background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+            opacity:0.5;
+        }
+
+        /* Navbar */
+        .navbar {
+            backdrop-filter:blur(20px); background:rgba(10,20,14,0.8);
+            border-bottom:1px solid var(--border); transition:all .3s ease;
+        }
+        .navbar.scrolled { background:rgba(10,20,14,0.95); box-shadow:0 4px 30px rgba(0,0,0,0.3); }
+        .nav-link { position:relative; color:var(--fg-muted); transition:color .3s; }
+        .nav-link:hover, .nav-link.active { color:var(--accent); }
+        .nav-link::after {
+            content:''; position:absolute; bottom:-4px; left:0; width:0; height:2px;
+            background:var(--accent); transition:width .3s;
+        }
+        .nav-link:hover::after, .nav-link.active::after { width:100%; }
+
+        /* Hero particles canvas */
+        #heroCanvas { position:absolute; inset:0; z-index:0; }
+
+        /* Glow button */
+        .btn-glow {
+            position:relative; overflow:hidden; background:var(--accent); color:#0a140e;
+            font-weight:600; border:none; cursor:pointer; transition:all .3s;
+        }
+        .btn-glow::before {
+            content:''; position:absolute; inset:-2px; background:var(--accent);
+            filter:blur(15px); opacity:0; transition:opacity .3s; z-index:-1;
+        }
+        .btn-glow:hover::before { opacity:0.6; }
+        .btn-glow:hover { transform:translateY(-2px); box-shadow:0 8px 30px rgba(58,204,125,0.3); }
+
+        .btn-outline {
+            border:1.5px solid var(--accent); color:var(--accent); background:transparent;
+            font-weight:500; cursor:pointer; transition:all .3s;
+        }
+        .btn-outline:hover { background:rgba(58,204,125,0.1); transform:translateY(-2px); }
+
+        /* Card styles */
+        .card {
+            background:var(--bg-card); border:1px solid var(--border); border-radius:16px;
+            transition:all .4s cubic-bezier(.4,0,.2,1);
+        }
+        .card:hover {
+            background:var(--bg-card-hover); border-color:rgba(58,204,125,0.3);
+            transform:translateY(-4px); box-shadow:0 20px 60px rgba(0,0,0,0.3);
+        }
+
+        /* Input styles */
+        .input-field {
+            background:rgba(30,51,39,0.5); border:1px solid var(--border); color:var(--fg);
+            border-radius:10px; padding:12px 16px; font-family:'Outfit'; font-size:15px;
+            transition:all .3s; outline:none; width:100%;
+        }
+        .input-field:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(58,204,125,0.15); }
+        .input-field::placeholder { color:var(--fg-muted); }
+
+        select.input-field { appearance:none; cursor:pointer; }
+        select.input-field option { background:var(--bg-card); color:var(--fg); }
+
+        /* Stat card pulse */
+        .stat-pulse { animation:statPulse 3s ease-in-out infinite; }
+        @keyframes statPulse {
+            0%,100% { box-shadow:0 0 0 0 rgba(58,204,125,0.1); }
+            50% { box-shadow:0 0 0 8px rgba(58,204,125,0); }
+        }
+
+        /* Toast */
+        .toast {
+            position:fixed; top:24px; right:24px; z-index:9999; padding:16px 24px;
+            border-radius:12px; font-weight:500; transform:translateX(120%); transition:transform .4s cubic-bezier(.4,0,.2,1);
+            backdrop-filter:blur(10px);
+        }
+        .toast.show { transform:translateX(0); }
+        .toast.success { background:rgba(58,204,125,0.15); border:1px solid var(--accent); color:var(--accent); }
+        .toast.error { background:rgba(239,68,68,0.15); border:1px solid #ef4444; color:#ef4444; }
+        .toast.info { background:rgba(246,173,53,0.15); border:1px solid var(--accent-warm); color:var(--accent-warm); }
+
+        /* Floating label */
+        .float-label { position:relative; }
+        .float-label label {
+            position:absolute; left:16px; top:50%; transform:translateY(-50%);
+            color:var(--fg-muted); font-size:15px; pointer-events:none; transition:all .3s;
+        }
+        .float-label input:focus + label,
+        .float-label input:not(:placeholder-shown) + label {
+            top:-8px; left:12px; font-size:11px; color:var(--accent);
+            background:var(--bg-card); padding:0 4px;
+        }
+
+        /* Weather card shine */
+        .weather-card { position:relative; overflow:hidden; }
+        .weather-card::before {
+            content:''; position:absolute; top:-50%; left:-50%; width:200%; height:200%;
+            background:conic-gradient(from 0deg, transparent, rgba(58,204,125,0.05), transparent 30%);
+            animation:weatherSpin 8s linear infinite;
+        }
+        @keyframes weatherSpin { to { transform:rotate(360deg); } }
+
+        /* Progress bar */
+        .progress-bar {
+            height:8px; border-radius:4px; background:rgba(30,51,39,0.8); overflow:hidden;
+        }
+        .progress-fill {
+            height:100%; border-radius:4px; transition:width 1.5s cubic-bezier(.4,0,.2,1);
+            background:linear-gradient(90deg, var(--accent), #73e2a3);
+        }
+
+        /* Tab styles */
+        .tab-btn {
+            padding:10px 24px; border-radius:8px; font-weight:500; cursor:pointer;
+            color:var(--fg-muted); background:transparent; border:none; transition:all .3s;
+        }
+        .tab-btn.active { color:#0a140e; background:var(--accent); }
+        .tab-btn:hover:not(.active) { color:var(--fg); background:rgba(58,204,125,0.1); }
+
+        /* Mobile menu */
+        .mobile-menu {
+            position:fixed; inset:0; background:rgba(10,20,14,0.98); z-index:100;
+            display:flex; flex-direction:column; align-items:center; justify-content:center; gap:32px;
+            transform:translateX(100%); transition:transform .4s cubic-bezier(.4,0,.2,1);
+        }
+        .mobile-menu.open { transform:translateX(0); }
+        .mobile-menu a { font-size:24px; color:var(--fg); text-decoration:none; font-weight:600; transition:color .3s; }
+        .mobile-menu a:hover { color:var(--accent); }
+
+        /* Reveal animation */
+        .reveal { opacity:0; transform:translateY(40px); transition:all .8s cubic-bezier(.4,0,.2,1); }
+        .reveal.visible { opacity:1; transform:translateY(0); }
+
+        /* Soil gauge */
+        .gauge-ring {
+            stroke-dasharray: 251; stroke-dashoffset:251; transition:stroke-dashoffset 2s cubic-bezier(.4,0,.2,1);
+            transform:rotate(-90deg); transform-origin:center;
+        }
+
+        @media (prefers-reduced-motion:reduce) {
+            *, *::before, *::after { animation-duration:0.01ms!important; transition-duration:0.01ms!important; }
+        }
+    </style>
+</head>
+<body class="grain">
+
+    <!-- Background blobs -->
+    <div class="bg-blob" style="width:600px;height:600px;background:rgba(58,204,125,0.06);top:-200px;left:-200px;"></div>
+    <div class="bg-blob" style="width:500px;height:500px;background:rgba(246,173,53,0.04);bottom:-150px;right:-150px;animation-delay:-7s;"></div>
+    <div class="bg-blob" style="width:400px;height:400px;background:rgba(58,204,125,0.03);top:50%;left:50%;animation-delay:-14s;"></div>
+
+    <!-- Toast container -->
+    <div id="toast" class="toast"></div>
+
+    <!-- Mobile Menu -->
+    <div class="mobile-menu" id="mobileMenu">
+        <button onclick="toggleMobile()" style="position:absolute;top:24px;right:24px;background:none;border:none;color:var(--fg);font-size:28px;cursor:pointer;">
+            <i class="fas fa-times"></i>
+        </button>
+        <a href="#" onclick="navigate('home');toggleMobile()">Home</a>
+        <a href="#" onclick="navigate('login');toggleMobile()">Login / Signup</a>
+        <a href="#" onclick="navigate('crops');toggleMobile()">Crop Advisor</a>
+        <a href="#" onclick="navigate('weather');toggleMobile()">Weather & Soil</a>
+        <a href="#" onclick="navigate('admin');toggleMobile()">Admin Dashboard</a>
+    </div>
+
+    <!-- Navbar -->
+    <nav class="navbar fixed top-0 left-0 right-0 z-50" id="navbar">
+        <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+            <a href="#" onclick="navigate('home')" class="flex items-center gap-3 no-underline">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-grove-400 to-grove-600 flex items-center justify-center">
+                    <i class="fas fa-seedling text-soil-900 text-lg"></i>
+                </div>
+                <span class="text-xl font-bold tracking-tight" style="color:var(--fg);">Agro<span style="color:var(--accent);">Cloud</span></span>
+            </a>
+            <div class="hidden md:flex items-center gap-8">
+                <a href="#" class="nav-link active text-sm font-medium no-underline" data-page="home" onclick="navigate('home')">Home</a>
+                <a href="#" class="nav-link text-sm font-medium no-underline" data-page="login" onclick="navigate('login')">Login / Signup</a>
+                <a href="#" class="nav-link text-sm font-medium no-underline" data-page="crops" onclick="navigate('crops')">Crop Advisor</a>
+                <a href="#" class="nav-link text-sm font-medium no-underline" data-page="weather" onclick="navigate('weather')">Weather & Soil</a>
+                <a href="#" class="nav-link text-sm font-medium no-underline" data-page="admin" onclick="navigate('admin')">Admin</a>
+            </div>
+            <button class="md:hidden" onclick="toggleMobile()" style="background:none;border:none;color:var(--fg);font-size:22px;cursor:pointer;">
+                <i class="fas fa-bars"></i>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ==================== HOME PAGE ==================== -->
+    <div class="page active" id="page-home">
+        <!-- Hero -->
+        <section class="relative min-h-screen flex items-center justify-center overflow-hidden pt-20">
+            <canvas id="heroCanvas"></canvas>
+            <div class="relative z-10 text-center max-w-5xl mx-auto px-6">
+                <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full border mb-8" style="border-color:var(--border);background:rgba(58,204,125,0.05);">
+                    <span class="w-2 h-2 rounded-full bg-grove-400 animate-pulse"></span>
+                    <span class="text-sm font-medium" style="color:var(--fg-muted);">AI-Powered Precision Agriculture</span>
+                </div>
+                <h1 class="font-playfair text-5xl sm:text-6xl md:text-7xl lg:text-8xl font-black leading-none mb-6">
+                    <span style="color:var(--fg);">Cultivate</span><br>
+                    <span class="bg-gradient-to-r from-grove-300 via-grove-400 to-amber-400 bg-clip-text text-transparent">Smarter</span>
+                    <span style="color:var(--fg);"> Fields</span>
+                </h1>
+                <p class="text-lg md:text-xl max-w-2xl mx-auto mb-10 leading-relaxed" style="color:var(--fg-muted);">
+                    Harness real-time weather intelligence, soil analysis, and machine learning to make every acre count. From seed to harvest, AgroCloud AI is your digital agronomist.
+                </p>
+                <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+                    <button class="btn-glow px-8 py-4 rounded-xl text-base" onclick="navigate('crops')">
+                        <i class="fas fa-leaf mr-2"></i>Get Crop Recommendations
+                    </button>
+                    <button class="btn-outline px-8 py-4 rounded-xl text-base" onclick="navigate('weather')">
+                        <i class="fas fa-cloud-sun mr-2"></i>Check Weather & Soil
+                    </button>
+                </div>
+                <!-- Trust badges -->
+                <div class="mt-16 flex flex-wrap items-center justify-center gap-8 opacity-50">
+                    <div class="flex items-center gap-2 text-sm" style="color:var(--fg-muted);"><i class="fas fa-shield-halved"></i> 256-bit Encrypted</div>
+                    <div class="flex items-center gap-2 text-sm" style="color:var(--fg-muted);"><i class="fas fa-satellite"></i> Satellite Data</div>
+                    <div class="flex items-center gap-2 text-sm" style="color:var(--fg-muted);"><i class="fas fa-microchip"></i> ML-Powered</div>
+                    <div class="flex items-center gap-2 text-sm" style="color:var(--fg-muted);"><i class="fas fa-globe"></i> 50+ Regions</div>
+                </div>
+            </div>
+            <!-- Scroll indicator -->
+            <div class="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 opacity-40">
+                <span class="text-xs tracking-widest uppercase" style="color:var(--fg-muted);">Scroll</span>
+                <div class="w-px h-8 bg-gradient-to-b from-grove-400 to-transparent"></div>
+            </div>
+        </section>
+
+        <!-- Stats strip -->
+        <section class="relative z-10 py-6 border-y" style="border-color:var(--border);background:rgba(17,31,23,0.6);backdrop-filter:blur(10px);">
+            <div class="max-w-7xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
+                <div><div class="text-3xl md:text-4xl font-black" style="color:var(--accent);" data-count="12847">0</div><div class="text-sm mt-1" style="color:var(--fg-muted);">Active Farmers</div></div>
+                <div><div class="text-3xl md:text-4xl font-black" style="color:var(--accent-warm);" data-count="94">0</div><div class="text-sm mt-1" style="color:var(--fg-muted);">Accuracy Rate %</div></div>
+                <div><div class="text-3xl md:text-4xl font-black" style="color:var(--accent);" data-count="230">0</div><div class="text-sm mt-1" style="color:var(--fg-muted);">Crop Varieties</div></div>
+                <div><div class="text-3xl md:text-4xl font-black" style="color:var(--accent-warm);" data-count="38">0</div><div class="text-sm mt-1" style="color:var(--fg-muted);">Avg Yield Boost %</div></div>
+            </div>
+        </section>
+
+        <!-- Features -->
+        <section class="relative z-10 py-24 px-6">
+            <div class="max-w-7xl mx-auto">
+                <div class="text-center mb-16 reveal">
+                    <span class="text-xs font-semibold tracking-widest uppercase" style="color:var(--accent);">Core Capabilities</span>
+                    <h2 class="font-playfair text-4xl md:text-5xl font-black mt-3 mb-4">Everything Your Farm Needs</h2>
+                    <p class="max-w-xl mx-auto" style="color:var(--fg-muted);">An integrated platform combining AI, IoT, and satellite data to revolutionize how you grow.</p>
+                </div>
+                <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div class="card p-8 reveal" style="transition-delay:.1s;">
+                        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-grove-400/20 to-grove-600/10 flex items-center justify-center mb-6">
+                            <i class="fas fa-brain text-grove-400 text-xl"></i>
+                        </div>
+                        <h3 class="text-xl font-bold mb-3">AI Crop Advisor</h3>
+                        <p style="color:var(--fg-muted);line-height:1.7;">Get personalized crop recommendations based on your soil composition, local climate, water availability, and market trends.</p>
+                    </div>
+                    <div class="card p-8 reveal" style="transition-delay:.2s;">
+                        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400/20 to-amber-600/10 flex items-center justify-center mb-6">
+                            <i class="fas fa-cloud-sun-rain text-amber-400 text-xl"></i>
+                        </div>
+                        <h3 class="text-xl font-bold mb-3">Weather Intelligence</h3>
+                        <p style="color:var(--fg-muted);line-height:1.7;">7-day hyperlocal forecasts with frost alerts, rainfall predictions, and growing degree day calculations for precision timing.</p>
+                    </div>
+                    <div class="card p-8 reveal" style="transition-delay:.3s;">
+                        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-grove-400/20 to-grove-600/10 flex items-center justify-center mb-6">
+                            <i class="fas fa-flask text-grove-400 text-xl"></i>
+                        </div>
+                        <h3 class="text-xl font-bold mb-3">Soil Health Analysis</h3>
+                        <p style="color:var(--fg-muted);line-height:1.7;">Comprehensive NPK profiling, pH assessment, moisture tracking, and organic carbon estimation with actionable improvement plans.</p>
+                    </div>
+                    <div class="card p-8 reveal" style="transition-delay:.4s;">
+                        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400/20 to-amber-600/10 flex items-center justify-center mb-6">
+                            <i class="fas fa-chart-line text-amber-400 text-xl"></i>
+                        </div>
+                        <h3 class="text-xl font-bold mb-3">Yield Forecasting</h3>
+                        <p style="color:var(--fg-muted);line-height:1.7;">Predict harvest volumes with machine learning models trained on historical data, satellite imagery, and real-time field conditions.</p>
+                    </div>
+                    <div class="card p-8 reveal" style="transition-delay:.5s;">
+                        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-grove-400/20 to-grove-600/10 flex items-center justify-center mb-6">
+                            <i class="fas fa-bug text-grove-400 text-xl"></i>
+                        </div>
+                        <h3 class="text-xl font-bold mb-3">Pest & Disease Alert</h3>
+                        <p style="color:var(--fg-muted);line-height:1.7;">Early warning system using image recognition and environmental pattern analysis to detect threats before they spread.</p>
+                    </div>
+                    <div class="card p-8 reveal" style="transition-delay:.6s;">
+                        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400/20 to-amber-600/10 flex items-center justify-center mb-6">
+                            <i class="fas fa-water text-amber-400 text-xl"></i>
+                        </div>
+                        <h3 class="text-xl font-bold mb-3">Smart Irrigation</h3>
+                        <p style="color:var(--fg-muted);line-height:1.7;">Automated watering schedules based on soil moisture sensors, evapotranspiration rates, and weather predictions.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- How it works -->
+        <section class="relative z-10 py-24 px-6" style="background:linear-gradient(180deg,transparent,rgba(58,204,125,0.02),transparent);">
+            <div class="max-w-5xl mx-auto">
+                <div class="text-center mb-16 reveal">
+                    <span class="text-xs font-semibold tracking-widest uppercase" style="color:var(--accent-warm);">How It Works</span>
+                    <h2 class="font-playfair text-4xl md:text-5xl font-black mt-3">Three Steps to Better Yields</h2>
+                </div>
+                <div class="grid md:grid-cols-3 gap-8 relative">
+                    <div class="hidden md:block absolute top-16 left-1/6 right-1/6 h-px" style="background:linear-gradient(90deg,transparent,var(--border),var(--border),transparent);"></div>
+                    <div class="card p-8 text-center reveal relative" style="transition-delay:.1s;">
+                        <div class="w-12 h-12 rounded-full bg-grove-400 text-soil-900 font-black text-lg flex items-center justify-center mx-auto mb-6 relative z-10">1</div>
+                        <h3 class="text-lg font-bold mb-2">Input Your Data</h3>
+                        <p class="text-sm" style="color:var(--fg-muted);line-height:1.7;">Enter your farm location, soil test results, water source, and preferred crop season.</p>
+                    </div>
+                    <div class="card p-8 text-center reveal relative" style="transition-delay:.2s;">
+                        <div class="w-12 h-12 rounded-full bg-amber-400 text-soil-900 font-black text-lg flex items-center justify-center mx-auto mb-6 relative z-10">2</div>
+                        <h3 class="text-lg font-bold mb-2">AI Analyzes</h3>
+                        <p class="text-sm" style="color:var(--fg-muted);line-height:1.7;">Our models process 50+ parameters including satellite data, historical yields, and market pricing.</p>
+                    </div>
+                    <div class="card p-8 text-center reveal relative" style="transition-delay:.3s;">
+                        <div class="w-12 h-12 rounded-full bg-grove-400 text-soil-900 font-black text-lg flex items-center justify-center mx-auto mb-6 relative z-10">3</div>
+                        <h3 class="text-lg font-bold mb-2">Get Actionable Plan</h3>
+                        <p class="text-sm" style="color:var(--fg-muted);line-height:1.7;">Receive crop selection, planting schedule, fertilizer plan, and risk assessment — all in one dashboard.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Testimonial -->
+        <section class="relative z-10 py-24 px-6">
+            <div class="max-w-4xl mx-auto text-center reveal">
+                <i class="fas fa-quote-left text-3xl mb-8" style="color:var(--accent);opacity:0.3;"></i>
+                <blockquote class="font-playfair text-2xl md:text-3xl font-bold leading-relaxed mb-8">
+                    AgroCloud AI increased our wheat yield by 42% in the first season. The soil analysis alone saved us thousands in unnecessary fertilizer costs.
+                </blockquote>
+                <div class="flex items-center justify-center gap-4">
+                    <img src="https://picsum.photos/seed/farmer42/48/48.jpg" class="w-12 h-12 rounded-full object-cover" alt="Farmer">
+                    <div class="text-left">
+                        <div class="font-semibold">Rajesh Kumar</div>
+                        <div class="text-sm" style="color:var(--fg-muted);">Wheat Farmer, Punjab — 120 acres</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- CTA -->
+        <section class="relative z-10 py-24 px-6">
+            <div class="max-w-4xl mx-auto card p-12 md:p-16 text-center reveal" style="background:linear-gradient(135deg,rgba(58,204,125,0.08),rgba(246,173,53,0.05));">
+                <h2 class="font-playfair text-3xl md:text-5xl font-black mb-4">Ready to Transform Your Farm?</h2>
+                <p class="mb-8 text-lg" style="color:var(--fg-muted);">Join 12,847 farmers already using AgroCloud AI to grow more with less.</p>
+                <button class="btn-glow px-10 py-4 rounded-xl text-lg" onclick="navigate('login')">
+                    Start Free — No Credit Card
+                </button>
+            </div>
+        </section>
+
+        <!-- Footer -->
+        <footer class="relative z-10 py-12 px-6 border-t" style="border-color:var(--border);">
+            <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-grove-400 to-grove-600 flex items-center justify-center">
+                        <i class="fas fa-seedling text-soil-900 text-sm"></i>
+                    </div>
+                    <span class="font-bold">AgroCloud AI</span>
+                </div>
+                <div class="flex items-center gap-6 text-sm" style="color:var(--fg-muted);">
+                    <a href="#" class="hover:text-white transition-colors no-underline" style="color:inherit;">Privacy</a>
+                    <a href="#" class="hover:text-white transition-colors no-underline" style="color:inherit;">Terms</a>
+                    <a href="#" class="hover:text-white transition-colors no-underline" style="color:inherit;">Contact</a>
+                    <a href="#" class="hover:text-white transition-colors no-underline" style="color:inherit;">API Docs</a>
+                </div>
+                <div class="flex items-center gap-4">
+                    <a href="#" style="color:var(--fg-muted);" class="hover:text-white transition-colors"><i class="fab fa-twitter"></i></a>
+                    <a href="#" style="color:var(--fg-muted);" class="hover:text-white transition-colors"><i class="fab fa-github"></i></a>
+                    <a href="#" style="color:var(--fg-muted);" class="hover:text-white transition-colors"><i class="fab fa-linkedin"></i></a>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ==================== LOGIN / SIGNUP PAGE ==================== -->
+    <div class="page" id="page-login">
+        <section class="min-h-screen flex items-center justify-center px-6 pt-20">
+            <div class="w-full max-w-md">
+                <!-- Tab toggle -->
+                <div class="flex rounded-xl p-1 mb-8" style="background:var(--bg-card);border:1px solid var(--border);">
+                    <button class="tab-btn active flex-1" onclick="switchAuthTab('login')" id="tab-login">Sign In</button>
+                    <button class="tab-btn flex-1" onclick="switchAuthTab('signup')" id="tab-signup">Create Account</button>
+                </div>
+
+                <!-- Login Form -->
+                <div class="card p-8" id="form-login">
+                    <div class="text-center mb-8">
+                        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-grove-400 to-grove-600 flex items-center justify-center mx-auto mb-4">
+                            <i class="fas fa-seedling text-soil-900 text-2xl"></i>
+                        </div>
+                        <h2 class="text-2xl font-bold">Welcome Back</h2>
+                        <p class="text-sm mt-1" style="color:var(--fg-muted);">Sign in to access your farm dashboard</p>
+                    </div>
+                    <form onsubmit="handleLogin(event)" class="space-y-5">
+                        <div>
+                            <label class="block text-sm font-medium mb-2" style="color:var(--fg-muted);">Email Address</label>
+                            <input type="email" class="input-field" placeholder="farmer@example.com" id="loginEmail" required>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2" style="color:var(--fg-muted);">Password</label>
+                            <div class="relative">
+                                <input type="password" class="input-field pr-12" placeholder="Enter your password" id="loginPass" required>
+                                <button type="button" onclick="togglePassword('loginPass',this)" class="absolute right-4 top-1/2 -translate-y-1/2" style="background:none;border:none;color:var(--fg-muted);cursor:pointer;">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between text-sm">
+                            <label class="flex items-center gap-2 cursor-pointer" style="color:var(--fg-muted);">
+                                <input type="checkbox" class="w-4 h-4 rounded accent-grove-400"> Remember me
+                            </label>
+                            <a href="#" style="color:var(--accent);" class="no-underline hover:underline">Forgot password?</a>
+                        </div>
+                        <button type="submit" class="btn-glow w-full py-3.5 rounded-xl text-base">Sign In</button>
+                    </form>
+                    <div class="mt-6 text-center">
+                        <span class="text-sm" style="color:var(--fg-muted);">or continue with</span>
+                        <div class="flex gap-3 mt-4">
+                            <button onclick="showToast('Google auth coming soon','info')" class="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium" style="background:var(--bg);border:1px solid var(--border);color:var(--fg);cursor:pointer;">
+                                <i class="fab fa-google"></i> Google
+                            </button>
+                            <button onclick="showToast('GitHub auth coming soon','info')" class="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium" style="background:var(--bg);border:1px solid var(--border);color:var(--fg);cursor:pointer;">
+                                <i class="fab fa-github"></i> GitHub
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Signup Form -->
+                <div class="card p-8 hidden" id="form-signup">
+                    <div class="text-center mb-8">
+                        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center mx-auto mb-4">
+                            <i class="fas fa-user-plus text-soil-900 text-2xl"></i>
+                        </div>
+                        <h2 class="text-2xl font-bold">Create Account</h2>
+                        <p class="text-sm mt-1" style="color:var(--fg-muted);">Start your smart farming journey</p>
+                    </div>
+                    <form onsubmit="handleSignup(event)" class="space-y-4">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-2" style="color:var(--fg-muted);">First Name</label>
+                                <input type="text" class="input-field" placeholder="John" required>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2" style="color:var(--fg-muted);">Last Name</label>
+                                <input type="text" class="input-field" placeholder="Doe" required>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2" style="color:var(--fg-muted);">Email Address</label>
+                            <input type="email" class="input-field" placeholder="farmer@example.com" required>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2" style="color:var(--fg-muted);">Farm Location</label>
+                            <input type="text" class="input-field" placeholder="District, State">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2" style="color:var(--fg-muted);">Password</label>
+                            <div class="relative">
+                                <input type="password" class="input-field pr-12" placeholder="Min 8 characters" id="signupPass" required minlength="8">
+                                <button type="button" onclick="togglePassword('signupPass',this)" class="absolute right-4 top-1/2 -translate-y-1/2" style="background:none;border:none;color:var(--fg-muted);cursor:pointer;">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                            </div>
+                            <div class="mt-2 flex gap-1" id="passStrength">
+                                <div class="h-1 flex-1 rounded-full" style="background:var(--border);"></div>
+                                <div class="h-1 flex-1 rounded-full" style="background:var(--border);"></div>
+                                <div class="h-1 flex-1 rounded-full" style="background:var(--border);"></div>
+                                <div class="h-1 flex-1 rounded-full" style="background:var(--border);"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="flex items-start gap-2 cursor-pointer text-sm" style="color:var(--fg-muted);">
+                                <input type="checkbox" class="w-4 h-4 mt-0.5 rounded accent-grove-400" required>
+                                I agree to the Terms of Service and Privacy Policy
+                            </label>
+                        </div>
+                        <button type="submit" class="btn-glow w-full py-3.5 rounded-xl text-base">Create Account</button>
+                    </form>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- ==================== CROP RECOMMENDATION PAGE ==================== -->
+    <div class="page" id="page-crops">
+        <section class="min-h-screen pt-28 pb-16 px-6">
+            <div class="max-w-7xl mx-auto">
+                <div class="text-center mb-12">
+                    <span class="text-xs font-semibold tracking-widest uppercase" style="color:var(--accent);">AI Crop Advisor</span>
+                    <h1 class="font-playfair text-4xl md:text-5xl font-black mt-3 mb-4">Find Your Ideal Crop</h1>
+                    <p class="max-w-xl mx-auto" style="color:var(--fg-muted);">Enter your farm conditions and let our AI engine recommend the best crops for maximum yield and profit.</p>
+                </div>
+
+                <div class="grid lg:grid-cols-5 gap-8">
+                    <!-- Input Form -->
+                    <div class="lg:col-span-2">
+                        <div class="card p-6 sticky top-28">
+                            <h3 class="font-bold text-lg mb-6 flex items-center gap-2"><i class="fas fa-sliders" style="color:var(--accent);"></i> Farm Parameters</h3>
+                            <form onsubmit="getCropRecommendation(event)" class="space-y-4">
+                                <div>
+                                    <label class="block text-sm font-medium mb-1.5" style="color:var(--fg-muted);">Soil Type</label>
+                                    <div class="relative">
+                                        <select class="input-field pr-10" id="soilType" required>
+                                            <option value="">Select soil type</option>
+                                            <option value="loamy">Loamy</option>
+                                            <option value="clay">Clay</option>
+                                            <option value="sandy">Sandy</option>
+                                            <option value="silt">Silt</option>
+                                            <option value="peaty">Peaty</option>
+                                            <option value="chalky">Chalky</option>
+                                        </select>
+                                        <i class="fas fa-chevron-down absolute right-4 top-1/2 -translate-y-1/2 text-xs" style="color:var(--fg-muted);pointer-events:none;"></i>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-sm font-medium mb-1.5" style="color:var(--fg-muted);">Nitrogen (kg/ha)</label>
+                                        <input type="number" class="input-field" placeholder="40-200" id="nitrogen" required min="0" max="500">
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium mb-1.5" style="color:var(--fg-muted);">Phosphorus (kg/ha)</label>
+                                        <input type="number" class="input-field" placeholder="10-100" id="phosphorus" required min="0" max="200">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-sm font-medium mb-1.5" style="color:var(--fg-muted);">Potassium (kg/ha)</label>
+                                        <input type="number" class="input-field" placeholder="15-300" id="potassium" required min="0" max="500">
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium mb-1.5" style="color:var(--fg-muted);">pH Level</label>
+                                        <input type="number" class="input-field" placeholder="4.0 - 9.0" id="phLevel" required min="0" max="14" step="0.1">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-sm font-medium mb-1.5" style="color:var(--fg-muted);">Temperature (°C)</label>
+                                        <input type="number" class="input-field" placeholder="15-40" id="temperature" required min="-10" max="60">
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium mb-1.5" style="color:var(--fg-muted);">Humidity (%)</label>
+                                        <input type="number" class="input-field" placeholder="30-95" id="humidity" required min="0" max="100">
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium mb-1.5" style="color:var(--fg-muted);">Rainfall (mm/year)</label>
+                                    <input type="number" class="input-field" placeholder="200-3000" id="rainfall" required min="0" max="5000">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium mb-1.5" style="color:var(--fg-muted);">Season</label>
+                                    <div class="relative">
+                                        <select class="input-field pr-10" id="season" required>
+                                            <option value="">Select season</option>
+                                            <option value="kharif">Kharif (Monsoon)</option>
+                                            <option value="rabi">Rabi (Winter)</option>
+                                            <option value="zaid">Zaid (Summer)</option>
+                                        </select>
+                                        <i class="fas fa-chevron-down absolute right-4 top-1/2 -translate-y-1/2 text-xs" style="color:var(--fg-muted);pointer-events:none;"></i>
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn-glow w-full py-3.5 rounded-xl text-base" id="cropBtn">
+                                    <i class="fas fa-wand-magic-sparkles mr-2"></i>Analyze & Recommend
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Results -->
+                    <div class="lg:col-span-3">
+                        <div id="cropResults" class="space-y-4">
+                            <!-- Empty state -->
+                            <div class="card p-16 text-center" id="cropEmpty">
+                                <div class="w-20 h-20 rounded-full mx-auto mb-6 flex items-center justify-center" style="background:rgba(58,204,125,0.08);">
+                                    <i class="fas fa-wheat-awn text-3xl" style="color:var(--accent);opacity:0.5;"></i>
+                                </div>
+                                <h3 class="text-xl font-bold mb-2" style="color:var(--fg-muted);">No Recommendations Yet</h3>
+                                <p class="text-sm" style="color:var(--fg-muted);opacity:0.7;">Fill in your farm parameters and click analyze to get AI-powered crop recommendations.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- ==================== WEATHER + SOIL ANALYSIS PAGE ==================== -->
+    <div class="page" id="page-weather">
+        <section class="min-h-screen pt-28 pb-16 px-6">
+            <div class="max-w-7xl mx-auto">
+                <div class="text-center mb-12">
+                    <span class="text-xs font-semibold tracking-widest uppercase" style="color:var(--accent-warm);">Environmental Intelligence</span>
+                    <h1 class="font-playfair text-4xl md:text-5xl font-black mt-3 mb-4">Weather & Soil Analysis</h1>
+                    <p class="max-w-xl mx-auto" style="color:var(--fg-muted);">Real-time environmental monitoring and soil health diagnostics for your farm location.</p>
+                </div>
+
+                <!-- Location search -->
+                <div class="max-w-lg mx-auto mb-12">
+                    <div class="relative">
+                        <i class="fas fa-map-marker-alt absolute left-4 top-1/2 -translate-y-1/2" style="color:var(--accent);"></i>
+                        <input type="text" class="input-field pl-12 pr-12" placeholder="Enter your farm location..." id="locationInput" value="Punjab, India">
+                        <button onclick="loadWeatherData()" class="absolute right-2 top-1/2 -translate-y-1/2 btn-glow px-4 py-2 rounded-lg text-sm">Search</button>
+                    </div>
+                </div>
+
+                <!-- Current Weather -->
+                <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                    <div class="weather-card card p-6 md:col-span-2 lg:col-span-1">
+                        <div class="relative z-10">
+                            <div class="flex items-center justify-between mb-4">
+                                <span class="text-sm font-medium" style="color:var(--fg-muted);">Temperature</span>
+                                <i class="fas fa-temperature-half text-grove-400"></i>
+                            </div>
+                            <div class="text-4xl font-black" style="color:var(--accent);">32°C</div>
+                            <div class="text-sm mt-1" style="color:var(--fg-muted);">Feels like 35°C</div>
+                            <div class="flex items-center gap-2 mt-3 text-xs" style="color:var(--accent-warm);">
+                                <i class="fas fa-arrow-up"></i> 2° from yesterday
+                            </div>
+                        </div>
+                    </div>
+                    <div class="weather-card card p-6">
+                        <div class="relative z-10">
+                            <div class="flex items-center justify-between mb-4">
+                                <span class="text-sm font-medium" style="color:var(--fg-muted);">Humidity</span>
+                                <i class="fas fa-droplet text-blue-400"></i>
+                            </div>
+                            <div class="text-4xl font-black" style="color:#60a5fa;">68%</div>
+                            <div class="text-sm mt-1" style="color:var(--fg-muted);">Moderate</div>
+                            <div class="progress-bar mt-3"><div class="progress-fill" style="width:68%;background:linear-gradient(90deg,#3b82f6,#60a5fa);"></div></div>
+                        </div>
+                    </div>
+                    <div class="weather-card card p-6">
+                        <div class="relative z-10">
+                            <div class="flex items-center justify-between mb-4">
+                                <span class="text-sm font-medium" style="color:var(--fg-muted);">Wind Speed</span>
+                                <i class="fas fa-wind text-grove-300"></i>
+                            </div>
+                            <div class="text-4xl font-black" style="color:var(--accent);">18</div>
+                            <div class="text-sm mt-1" style="color:var(--fg-muted);">km/h NW</div>
+                            <div class="flex items-center gap-2 mt-3 text-xs" style="color:var(--fg-muted);">
+                                <i class="fas fa-leaf"></i> Gentle breeze
+                            </div>
+                        </div>
+                    </div>
+                    <div class="weather-card card p-6">
+                        <div class="relative z-10">
+                            <div class="flex items-center justify-between mb-4">
+                                <span class="text-sm font-medium" style="color:var(--fg-muted);">Rainfall</span>
+                                <i class="fas fa-cloud-rain text-amber-400"></i>
+                            </div>
+                            <div class="text-4xl font-black" style="color:var(--accent-warm);">12</div>
+                            <div class="text-sm mt-1" style="color:var(--fg-muted);">mm expected today</div>
+                            <div class="flex items-center gap-2 mt-3 text-xs" style="color:var(--accent-warm);">
+                                <i class="fas fa-cloud-showers-heavy"></i> 60% chance
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 7-day forecast -->
+                <div class="card p-6 mb-8">
+                    <h3 class="font-bold text-lg mb-4 flex items-center gap-2"><i class="fas fa-calendar-week" style="color:var(--accent);"></i> 7-Day Forecast</h3>
+                    <div class="overflow-x-auto">
+                        <div class="flex gap-3 min-w-[700px]" id="forecastContainer"></div>
+                    </div>
+                </div>
+
+                <!-- Soil Analysis -->
+                <div class="grid lg:grid-cols-2 gap-8">
+                    <div class="card p-6">
+                        <h3 class="font-bold text-lg mb-6 flex items-center gap-2"><i class="fas fa-vial" style="color:var(--accent-warm);"></i> Soil Health Report</h3>
+                        <div class="space-y-5">
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-sm font-medium">Nitrogen (N)</span>
+                                    <span class="text-sm font-bold" style="color:var(--accent);">78 kg/ha — Good</span>
+                                </div>
+                                <div class="progress-bar"><div class="progress-fill" style="width:65%;"></div></div>
+                            </div>
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-sm font-medium">Phosphorus (P)</span>
+                                    <span class="text-sm font-bold" style="color:var(--accent-warm);">32 kg/ha — Low</span>
+                                </div>
+                                <div class="progress-bar"><div class="progress-fill" style="width:35%;background:linear-gradient(90deg,var(--accent-warm),#fbbf24);"></div></div>
+                            </div>
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-sm font-medium">Potassium (K)</span>
+                                    <span class="text-sm font-bold" style="color:var(--accent);">145 kg/ha — Excellent</span>
+                                </div>
+                                <div class="progress-bar"><div class="progress-fill" style="width:82%;"></div></div>
+                            </div>
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-sm font-medium">pH Level</span>
+                                    <span class="text-sm font-bold" style="color:var(--accent);">6.8 — Optimal</span>
+                                </div>
+                                <div class="progress-bar"><div class="progress-fill" style="width:72%;"></div></div>
+                            </div>
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-sm font-medium">Organic Carbon</span>
+                                    <span class="text-sm font-bold" style="color:var(--accent-warm);">0.42% — Moderate</span>
+                                </div>
+                                <div class="progress-bar"><div class="progress-fill" style="width:48%;background:linear-gradient(90deg,var(--accent-warm),#fbbf24);"></div></div>
+                            </div>
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-sm font-medium">Moisture</span>
+                                    <span class="text-sm font-bold" style="color:var(--accent);">24% — Adequate</span>
+                                </div>
+                                <div class="progress-bar"><div class="progress-fill" style="width:60%;"></div></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card p-6">
+                        <h3 class="font-bold text-lg mb-6 flex items-center gap-2"><i class="fas fa-chart-pie" style="color:var(--accent);"></i> Soil Composition</h3>
+                        <div class="flex items-center justify-center" style="height:280px;">
+                            <canvas id="soilChart"></canvas>
+                        </div>
+                        <div class="grid grid-cols-3 gap-4 mt-6">
+                            <div class="text-center">
+                                <div class="w-3 h-3 rounded-full mx-auto mb-1" style="background:#3acc7d;"></div>
+                                <div class="text-xs" style="color:var(--fg-muted);">Sand</div>
+                                <div class="text-sm font-bold">38%</div>
+                            </div>
+                            <div class="text-center">
+                                <div class="w-3 h-3 rounded-full mx-auto mb-1" style="background:#f6ad35;"></div>
+                                <div class="text-xs" style="color:var(--fg-muted);">Silt</div>
+                                <div class="text-sm font-bold">35%</div>
+                            </div>
+                            <div class="text-center">
+                                <div class="w-3 h-3 rounded-full mx-auto mb-1" style="background:#60a5fa;"></div>
+                                <div class="text-xs" style="color:var(--fg-muted);">Clay</div>
+                                <div class="text-sm font-bold">27%</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Alerts -->
+                <div class="card p-6 mt-8" style="border-color:rgba(246,173,53,0.3);background:rgba(246,173,53,0.03);">
+                    <h3 class="font-bold text-lg mb-4 flex items-center gap-2"><i class="fas fa-triangle-exclamation" style="color:var(--accent-warm);"></i> Active Alerts</h3>
+                    <div class="space-y-3">
+                        <div class="flex items-start gap-3 p-3 rounded-lg" style="background:rgba(239,68,68,0.06);border:1px solid rgba(239,68,68,0.15);">
+                            <i class="fas fa-circle-exclamation text-red-400 mt-0.5"></i>
+                            <div><div class="text-sm font-semibold text-red-400">Frost Warning</div><div class="text-xs mt-1" style="color:var(--fg-muted);">Temperature expected to drop below 4°C on Thursday night. Protect sensitive crops.</div></div>
+                        </div>
+                        <div class="flex items-start gap-3 p-3 rounded-lg" style="background:rgba(246,173,53,0.06);border:1px solid rgba(246,173,53,0.15);">
+                            <i class="fas fa-circle-info mt-0.5" style="color:var(--accent-warm);"></i>
+                            <div><div class="text-sm font-semibold" style="color:var(--accent-warm);">Low Phosphorus Detected</div><div class="text-xs mt-1" style="color:var(--fg-muted);">Consider applying DAP fertilizer at 50 kg/ha during next irrigation cycle.</div></div>
+                        </div>
+                        <div class="flex items-start gap-3 p-3 rounded-lg" style="background:rgba(58,204,125,0.06);border:1px solid rgba(58,204,125,0.15);">
+                            <i class="fas fa-circle-check text-grove-400 mt-0.5"></i>
+                            <div><div class="text-sm font-semibold text-grove-400">Ideal Planting Window</div><div class="text-xs mt-1" style="color:var(--fg-muted);">Current conditions are favorable for wheat sowing. Optimal window: next 10 days.</div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- ==================== ADMIN DASHBOARD PAGE ==================== -->
+    <div class="page" id="page-admin">
+        <section class="min-h-screen pt-28 pb-16 px-6">
+            <div class="max-w-7xl mx-auto">
+                <!-- Header -->
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+                    <div>
+                        <h1 class="text-3xl font-bold">Admin Dashboard</h1>
+                        <p class="text-sm mt-1" style="color:var(--fg-muted);">Overview of AgroCloud AI platform performance</p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <select class="input-field text-sm" style="width:auto;padding:8px 36px 8px 12px;" onchange="showToast('Period updated','success')">
+                            <option>Last 7 days</option>
+                            <option>Last 30 days</option>
+                            <option>Last 90 days</option>
+                            <option>This Year</option>
+                        </select>
+                        <button class="btn-glow px-4 py-2 rounded-lg text-sm" onclick="showToast('Report downloaded','success')">
+                            <i class="fas fa-download mr-1"></i> Export
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Stat cards -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                    <div class="card p-5 stat-pulse">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(58,204,125,0.1);"><i class="fas fa-users text-grove-400"></i></div>
+                            <span class="text-xs font-medium px-2 py-1 rounded-full" style="background:rgba(58,204,125,0.1);color:var(--accent);">+12.5%</span>
+                        </div>
+                        <div class="text-2xl font-black">12,847</div>
+                        <div class="text-xs mt-1" style="color:var(--fg-muted);">Total Farmers</div>
+                    </div>
+                    <div class="card p-5 stat-pulse" style="animation-delay:.5s;">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(246,173,53,0.1);"><i class="fas fa-leaf" style="color:var(--accent-warm);"></i></div>
+                            <span class="text-xs font-medium px-2 py-1 rounded-full" style="background:rgba(246,173,53,0.1);color:var(--accent-warm);">+8.3%</span>
+                        </div>
+                        <div class="text-2xl font-black">48,293</div>
+                        <div class="text-xs mt-1" style="color:var(--fg-muted);">Recommendations</div>
+                    </div>
+                    <div class="card p-5 stat-pulse" style="animation-delay:1s;">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(96,165,250,0.1);"><i class="fas fa-map-location-dot text-blue-400"></i></div>
+                            <span class="text-xs font-medium px-2 py-1 rounded-full" style="background:rgba(96,165,250,0.1);color:#60a5fa;">+5.1%</span>
+                        </div>
+                        <div class="text-2xl font-black">2,340</div>
+                        <div class="text-xs mt-1" style="color:var(--fg-muted);">Active Regions</div>
+                    </div>
+                    <div class="card p-5 stat-pulse" style="animation-delay:1.5s;">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(168,85,247,0.1);"><i class="fas fa-dollar-sign text-purple-400"></i></div>
+                            <span class="text-xs font-medium px-2 py-1 rounded-full" style="background:rgba(168,85,247,0.1);color:#a855f7;">+18.7%</span>
+                        </div>
+                        <div class="text-2xl font-black">$2.4M</div>
+                        <div class="text-xs mt-1" style="color:var(--fg-muted);">Revenue (MTD)</div>
+                    </div>
+                </div>
+
+                <!-- Charts row -->
+                <div class="grid lg:grid-cols-3 gap-6 mb-8">
+                    <div class="card p-6 lg:col-span-2">
+                        <div class="flex items-center justify-between mb-6">
+                            <h3 class="font-bold">User Growth Trend</h3>
+                            <div class="flex items-center gap-4 text-xs" style="color:var(--fg-muted);">
+                                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:var(--accent);"></span> Farmers</span>
+                                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:var(--accent-warm);"></span> Queries</span>
+                            </div>
+                        </div>
+                        <div style="height:280px;"><canvas id="growthChart"></canvas></div>
+                    </div>
+                    <div class="card p-6">
+                        <h3 class="font-bold mb-6">Crop Distribution</h3>
+                        <div style="height:280px;"><canvas id="cropDistChart"></canvas></div>
+                    </div>
+                </div>
+
+                <!-- Bottom row -->
+                <div class="grid lg:grid-cols-5 gap-6">
+                    <!-- Recent activity -->
+                    <div class="card p-6 lg:col-span-3">
+                        <h3 class="font-bold mb-4">Recent Activity</h3>
+                        <div class="space-y-3" id="activityFeed">
+                        </div>
+                    </div>
+                    <!-- Top crops -->
+                    <div class="card p-6 lg:col-span-2">
+                        <h3 class="font-bold mb-4">Top Recommended Crops</h3>
+                        <div class="space-y-4">
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black" style="background:rgba(58,204,125,0.15);color:var(--accent);">1</div>
+                                <div class="flex-1">
+                                    <div class="text-sm font-semibold">Wheat</div>
+                                    <div class="progress-bar mt-1"><div class="progress-fill" style="width:92%;"></div></div>
+                                </div>
+                                <span class="text-sm font-bold" style="color:var(--accent);">8,421</span>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black" style="background:rgba(246,173,53,0.15);color:var(--accent-warm);">2</div>
+                                <div class="flex-1">
+                                    <div class="text-sm font-semibold">Rice</div>
+                                    <div class="progress-bar mt-1"><div class="progress-fill" style="width:78%;background:linear-gradient(90deg,var(--accent-warm),#fbbf24);"></div></div>
+                                </div>
+                                <span class="text-sm font-bold" style="color:var(--accent-warm);">7,103</span>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black" style="background:rgba(58,204,125,0.15);color:var(--accent);">3</div>
+                                <div class="flex-1">
+                                    <div class="text-sm font-semibold">Cotton</div>
+                                    <div class="progress-bar mt-1"><div class="progress-fill" style="width:61%;"></div></div>
+                                </div>
+                                <span class="text-sm font-bold" style="color:var(--accent);">5,892</span>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black" style="background:rgba(96,165,250,0.15);color:#60a5fa;">4</div>
+                                <div class="flex-1">
+                                    <div class="text-sm font-semibold">Soybean</div>
+                                    <div class="progress-bar mt-1"><div class="progress-fill" style="width:45%;background:linear-gradient(90deg,#3b82f6,#60a5fa);"></div></div>
+                                </div>
+                                <span class="text-sm font-bold" style="color:#60a5fa;">4,317</span>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black" style="background:rgba(168,85,247,0.15);color:#a855f7;">5</div>
+                                <div class="flex-1">
+                                    <div class="text-sm font-semibold">Maize</div>
+                                    <div class="progress-bar mt-1"><div class="progress-fill" style="width:38%;background:linear-gradient(90deg,#7c3aed,#a855f7);"></div></div>
+                                </div>
+                                <span class="text-sm font-bold" style="color:#a855f7;">3,640</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        /* ==================== SPA ROUTING ==================== */
+        let currentPage = 'home';
+
+        function navigate(page) {
+            // Hide current page
+            const current = document.getElementById('page-' + currentPage);
+            if (current) {
+                current.classList.remove('active');
+                current.style.display = 'none';
+            }
+
+            // Update nav links
+            document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+            const activeLink = document.querySelector(`.nav-link[data-page="${page}"]`);
+            if (activeLink) activeLink.classList.add('active');
+
+            // Show new page
+            currentPage = page;
+            const next = document.getElementById('page-' + page);
+            if (next) {
+                next.style.display = 'block';
+                // Force reflow
+                void next.offsetWidth;
+                next.classList.add('active');
+            }
+
+            // Scroll to top
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+
+            // Page-specific init
+            if (page === 'home') initHomePage();
+            if (page === 'weather') initWeatherPage();
+            if (page === 'admin') initAdminPage();
+
+            return false;
+        }
+
+        /* ==================== MOBILE MENU ==================== */
+        function toggleMobile() {
+            document.getElementById('mobileMenu').classList.toggle('open');
+        }
+
+        /* ==================== TOAST ==================== */
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.className = 'toast ' + type;
+            toast.innerHTML = `<i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'times-circle' : 'info-circle'} mr-2"></i>${msg}`;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3500);
+        }
+
+        /* ==================== AUTH ==================== */
+        function switchAuthTab(tab) {
+            document.getElementById('tab-login').classList.toggle('active', tab === 'login');
+            document.getElementById('tab-signup').classList.toggle('active', tab === 'signup');
+            document.getElementById('form-login').classList.toggle('hidden', tab !== 'login');
+            document.getElementById('form-signup').classList.toggle('hidden', tab !== 'signup');
+        }
+
+        function handleLogin(e) {
+            e.preventDefault();
+            const email = document.getElementById('loginEmail').value;
+            showToast(`Welcome back! Signed in as ${email}`, 'success');
+            setTimeout(() => navigate('admin'), 1200);
+        }
+
+        function handleSignup(e) {
+            e.preventDefault();
+            showToast('Account created successfully! Welcome to AgroCloud AI.', 'success');
+            setTimeout(() => navigate('admin'), 1200);
+        }
+
+        function togglePassword(id, btn) {
+            const input = document.getElementById(id);
+            const isPass = input.type === 'password';
+            input.type = isPass ? 'text' : 'password';
+            btn.innerHTML = `<i class="fas fa-eye${isPass ? '-slash' : ''}"></i>`;
+        }
+
+        // Password strength indicator
+        const signupPass = document.getElementById('signupPass');
+        if (signupPass) {
+            signupPass.addEventListener('input', function() {
+                const bars = document.getElementById('passStrength').children;
+                let strength = 0;
+                if (this.value.length >= 8) strength++;
+                if (/[A-Z]/.test(this.value)) strength++;
+                if (/[0-9]/.test(this.value)) strength++;
+                if (/[^A-Za-z0-9]/.test(this.value)) strength++;
+                const colors = ['#ef4444', '#f6ad35', '#fbbf24', '#3acc7d'];
+                for (let i = 0; i < 4; i++) {
+                    bars[i].style.background = i < strength ? colors[strength - 1] : 'var(--border)';
+                    bars[i].style.transition = 'background .3s';
+                }
+            });
+        }
+
+        /* ==================== CROP RECOMMENDATION ==================== */
+        const cropDatabase = [
+            { name:'Wheat', icon:'fa-wheat-awn', color:'#f6ad35', yield:'45-55 q/ha', profit:'High', water:'Moderate', season:'rabi', soilMatch:['loamy','clay'], nRange:[60,120], pRange:[20,60], kRange:[30,80], phRange:[6.0,7.5], tempRange:[15,25], humidRange:[40,70], rainRange:[400,800] },
+            { name:'Rice', icon:'fa-bowl-rice', color:'#3acc7d', yield:'50-65 q/ha', profit:'High', water:'High', season:'kharif', soilMatch:['clay','loamy'], nRange:[80,140], pRange:[30,70], kRange:[40,100], phRange:[5.0,7.0], tempRange:[22,35], humidRange:[70,95], rainRange:[1000,2500] },
+            { name:'Cotton', icon:'fa-cloud', color:'#e2e8f0', yield:'20-25 q/ha', profit:'Very High', water:'Low', season:'kharif', soilMatch:['sandy','loamy','black'], nRange:[60,100], pRange:[20,50], kRange:[40,80], phRange:[6.0,8.0], tempRange:[25,38], humidRange:[40,65], rainRange:[500,1000] },
+            { name:'Soybean', icon:'fa-seedling', color:'#a3e635', yield:'15-25 q/ha', profit:'Medium', water:'Moderate', season:'kharif', soilMatch:['loamy','sandy'], nRange:[20,60], pRange:[15,40], kRange:[20,60], phRange:[5.5,7.0], tempRange:[22,32], humidRange:[50,80], rainRange:[600,1200] },
+            { name:'Maize', icon:'fa-plant-wilt', color:'#fbbf24', yield:'60-80 q/ha', profit:'Medium', water:'Moderate', season:'kharif', soilMatch:['loamy','sandy','silt'], nRange:[80,150], pRange:[25,60], kRange:[40,80], phRange:[5.5,7.5], tempRange:[20,32], humidRange:[50,80], rainRange:[500,1000] },
+            { name:'Sugarcane', icon:'fa-staff-snake', color:'#22d3ee', yield:'800-1000 q/ha', profit:'Very High', water:'Very High', season:'zaid', soilMatch:['loamy','clay'], nRange:[150,250], pRange:[40,80], kRange:[60,120], phRange:[6.0,8.0], tempRange:[25,38], humidRange:[60,90], rainRange:[1000,3000] },
+            { name:'Groundnut', icon:'fa-circle', color:'#d97706', yield:'15-25 q/ha', profit:'High', water:'Low', season:'kharif', soilMatch:['sandy','loamy'], nRange:[15,40], pRange:[20,50], kRange:[30,60], phRange:[5.5,7.0], tempRange:[25,35], humidRange:[50,75], rainRange:[400,800] },
+            { name:'Mustard', icon:'fa-sun', color:'#facc15', yield:'12-18 q/ha', profit:'Medium', water:'Low', season:'rabi', soilMatch:['loamy','sandy','clay'], nRange:[40,80], pRange:[15,40], kRange:[15,40], phRange:[6.0,7.5], tempRange:[15,25], humidRange:[35,65], rainRange:[300,700] },
+            { name:'Chickpea', icon:'fa-leaf', color:'#84cc16', yield:'12-18 q/ha', profit:'Medium', water:'Low', season:'rabi', soilMatch:['loamy','sandy'], nRange:[15,30], pRange:[20,50], kRange:[10,30], phRange:[6.0,8.0], tempRange:[15,28], humidRange:[30,60], rainRange:[300,600] },
+            { name:'Jowar (Sorghum)', icon:'fa-wheat-awn', color:'#a78bfa', yield:'30-45 q/ha', profit:'Low', water:'Very Low', season:'kharif', soilMatch:['sandy','loamy'], nRange:[40,80], pRange:[15,35], kRange:[20,50], phRange:[6.0,8.5], tempRange:[25,38], humidRange:[30,60], rainRange:[300,800] },
+        ];
+
+        function scoreCrop(crop, inputs) {
+            let score = 0;
+            // Soil match
+            if (crop.soilMatch.includes(inputs.soil)) score += 25;
+            // Season match
+            if (crop.season === inputs.season) score += 20;
+            // NPK scoring
+            if (inputs.n >= crop.nRange[0] && inputs.n <= crop.nRange[1]) score += 10;
+            else score += 2;
+            if (inputs.p >= crop.pRange[0] && inputs.p <= crop.pRange[1]) score += 10;
+            else score += 2;
+            if (inputs.k >= crop.kRange[0] && inputs.k <= crop.kRange[1]) score += 10;
+            else score += 2;
+            // pH
+            if (inputs.ph >= crop.phRange[0] && inputs.ph <= crop.phRange[1]) score += 10;
+            else score += 1;
+            // Temperature
+            if (inputs.temp >= crop.tempRange[0] && inputs.temp <= crop.tempRange[1]) score += 10;
+            else score += 1;
+            // Humidity
+            if (inputs.humid >= crop.humidRange[0] && inputs.humid <= crop.humidRange[1]) score += 5;
+            else score += 1;
+            return score;
+        }
+
+        function getCropRecommendation(e) {
+            e.preventDefault();
+            const btn = document.getElementById('cropBtn');
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Analyzing...';
+            btn.disabled = true;
+
+            const inputs = {
+                soil: document.getElementById('soilType').value,
+                n: parseFloat(document.getElementById('nitrogen').value),
+                p: parseFloat(document.getElementById('phosphorus').value),
+                k: parseFloat(document.getElementById('potassium').value),
+                ph: parseFloat(document.getElementById('phLevel').value),
+                temp: parseFloat(document.getElementById('temperature').value),
+                humid: parseFloat(document.getElementById('humidity').value),
+                rain: parseFloat(document.getElementById('rainfall').value),
+                season: document.getElementById('season').value,
+            };
+
+            setTimeout(() => {
+                const scored = cropDatabase.map(c => ({ ...c, score: scoreCrop(c, inputs) }))
+                    .sort((a, b) => b.score - a.score)
+                    .slice(0, 5);
+
+                const container = document.getElementById('cropResults');
+                container.innerHTML = '';
+
+                scored.forEach((crop, i) => {
+                    const pct = Math.round((crop.score / 100) * 100);
+                    const matchLabel = pct >= 80 ? 'Excellent Match' : pct >= 60 ? 'Good Match' : 'Partial Match';
+                    const matchColor = pct >= 80 ? 'var(--accent)' : pct >= 60 ? 'var(--accent-warm)' : 'var(--fg-muted)';
+
+                    const card = document.createElement('div');
+                    card.className = 'card p-6';
+                    card.style.opacity = '0';
+                    card.style.transform = 'translateY(20px)';
+                    card.innerHTML = `
+                        <div class="flex items-start gap-5">
+                            <div class="w-14 h-14 rounded-2xl flex items-center justify-center flex-shrink-0" style="background:${crop.color}15;">
+                                <i class="fas ${crop.icon} text-xl" style="color:${crop.color};"></i>
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-3 flex-wrap">
+                                    <h3 class="text-lg font-bold">${crop.name}</h3>
+                                    <span class="text-xs font-medium px-2 py-0.5 rounded-full" style="background:${matchColor}15;color:${matchColor};">${matchLabel}</span>
+                                </div>
+                                <div class="flex items-center gap-6 mt-2 text-sm" style="color:var(--fg-muted);">
+                                    <span><i class="fas fa-chart-bar mr-1"></i> ${crop.yield}</span>
+                                    <span><i class="fas fa-dollar-sign mr-1"></i> ${crop.profit}</span>
+                                    <span><i class="fas fa-droplet mr-1"></i> ${crop.water}</span>
+                                </div>
+                                <div class="mt-3 flex items-center gap-3">
+                                    <div class="progress-bar flex-1"><div class="progress-fill" style="width:${pct}%;background:${crop.color};"></div></div>
+                                    <span class="text-sm font-bold" style="color:${crop.color};">${pct}%</span>
+                                </div>
+                            </div>
+                            <div class="text-3xl font-black flex-shrink-0" style="color:${matchColor};opacity:0.3;">#${i + 1}</div>
+                        </div>
+                    `;
+                    container.appendChild(card);
+
+                    // Animate in
+                    setTimeout(() => {
+                        card.style.transition = 'all .5s cubic-bezier(.4,0,.2,1)';
+                        card.style.opacity = '1';
+                        card.style.transform = 'translateY(0)';
+                    }, i * 120);
+                });
+
+                btn.innerHTML = '<i class="fas fa-wand-magic-sparkles mr-2"></i>Analyze & Recommend';
+                btn.disabled = false;
+                showToast(`Found ${scored.length} matching crops!`, 'success');
+            }, 1500);
+        }
+
+        /* ==================== WEATHER PAGE ==================== */
+        function initWeatherPage() {
+            // 7-day forecast
+            const forecast = [
+                { day:'Mon', icon:'fa-sun', temp:33, low:24, rain:0, color:'#f6ad35' },
+                { day:'Tue', icon:'fa-cloud-sun', temp:31, low:23, rain:5, color:'#fbbf24' },
+                { day:'Wed', icon:'fa-cloud-showers-heavy', temp:28, low:22, rain:18, color:'#60a5fa' },
+                { day:'Thu', icon:'fa-cloud-rain', temp:25, low:18, rain:12, color:'#3b82f6' },
+                { day:'Fri', icon:'fa-cloud-sun', temp:29, low:20, rain:3, color:'#fbbf24' },
+                { day:'Sat', icon:'fa-sun', temp:32, low:23, rain:0, color:'#f6ad35' },
+                { day:'Sun', icon:'fa-sun', temp:34, low:25, rain:0, color:'#f6ad35' },
+            ];
+
+            const container = document.getElementById('forecastContainer');
+            container.innerHTML = '';
+            forecast.forEach((f, i) => {
+                const div = document.createElement('div');
+                div.className = 'flex-1 text-center p-4 rounded-xl';
+                div.style.cssText = `background:var(--bg);border:1px solid var(--border);opacity:0;transform:translateY(10px);transition:all .4s ease ${i * 80}ms;`;
+                if (i === 0) div.style.borderColor = 'rgba(58,204,125,0.3)';
+                div.innerHTML = `
+                    <div class="text-xs font-medium mb-3" style="color:${i === 0 ? 'var(--accent)' : 'var(--fg-muted)'};">${i === 0 ? 'Today' : f.day}</div>
+                    <i class="fas ${f.icon} text-2xl mb-3" style="color:${f.color};"></i>
+                    <div class="text-lg font-bold">${f.temp}°</div>
+                    <div class="text-xs" style="color:var(--fg-muted);">${f.low}°</div>
+                    ${f.rain > 0 ? `<div class="text-xs mt-2" style="color:#60a5fa;"><i class="fas fa-droplet"></i> ${f.rain}mm</div>` : ''}
+                `;
+                container.appendChild(div);
+                setTimeout(() => { div.style.opacity = '1'; div.style.transform = 'translateY(0)'; }, 50);
+            });
+
+            // Soil composition chart
+            setTimeout(() => {
+                const ctx = document.getElementById('soilChart');
+                if (ctx && !ctx._chart) {
+                    ctx._chart = new Chart(ctx, {
+                        type: 'doughnut',
+                        data: {
+                            labels: ['Sand', 'Silt', 'Clay'],
+                            datasets: [{
+                                data: [38, 35, 27],
+                                backgroundColor: ['#3acc7d', '#f6ad35', '#60a5fa'],
+                                borderColor: 'transparent',
+                                borderWidth: 0,
+                                hoverOffset: 8,
+                            }]
+                        },
+                        options: {
+                            responsive: true, maintainAspectRatio: false,
+                            cutout: '72%',
+                            plugins: {
+                                legend: { display: false },
+                                tooltip: {
+                                    backgroundColor: '#111f17',
+                                    titleColor: '#e8f0eb',
+                                    bodyColor: '#7a9484',
+                                    borderColor: '#1e3327',
+                                    borderWidth: 1,
+                                    cornerRadius: 8,
+                                    padding: 12,
+                                }
+                            }
+                        }
+                    });
+                }
+            }, 300);
+        }
+
+        function loadWeatherData() {
+            const loc = document.getElementById('locationInput').value.trim();
+            if (!loc) { showToast('Please enter a location', 'error'); return; }
+            showToast(`Loading weather for ${loc}...`, 'info');
+            setTimeout(() => showToast('Weather data updated!', 'success'), 1200);
+        }
+
+        /* ==================== ADMIN DASHBOARD ==================== */
+        let growthChartInst = null;
+        let cropDistChartInst = null;
+
+        function initAdminPage() {
+            // Growth chart
+            setTimeout(() => {
+                const ctx1 = document.getElementById('growthChart');
+                if (ctx1) {
+                    if (growthChartInst) growthChartInst.destroy();
+                    growthChartInst = new Chart(ctx1, {
+                        type: 'line',
+                        data: {
+                            labels: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
+                            datasets: [
+                                {
+                                    label: 'Farmers',
+                                    data: [3200, 4100, 5200, 6100, 7400, 8200, 9100, 9800, 10500, 11200, 12100, 12847],
+                                    borderColor: '#3acc7d',
+                                    backgroundColor: 'rgba(58,204,125,0.08)',
+                                    fill: true,
+                                    tension: 0.4,
+                                    pointRadius: 3,
+                                    pointHoverRadius: 6,
+                                    borderWidth: 2,
+                                },
+                                {
+                                    label: 'Queries',
+                                    data: [8200, 12000, 18000, 22000, 26000, 31000, 35000, 38000, 41000, 44000, 46500, 48293],
+                                    borderColor: '#f6ad35',
+                                    backgroundColor: 'rgba(246,173,53,0.05)',
+                                    fill: true,
+                                    tension: 0.4,
+                                    pointRadius: 3,
+                                    pointHoverRadius: 6,
+                                    borderWidth: 2,
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true, maintainAspectRatio: false,
+                            interaction: { mode: 'index', intersect: false },
+                            scales: {
+                                x: { grid: { color: 'rgba(30,51,39,0.5)', drawBorder: false }, ticks: { color: '#7a9484', font: { family: 'Outfit' } } },
+                                y: { grid: { color: 'rgba(30,51,39,0.5)', drawBorder: false }, ticks: { color: '#7a9484', font: { family: 'Outfit' } } }
+                            },
+                            plugins: {
+                                legend: { display: false },
+                                tooltip: {
+                                    backgroundColor: '#111f17', titleColor: '#e8f0eb', bodyColor: '#7a9484',
+                                    borderColor: '#1e3327', borderWidth: 1, cornerRadius: 8, padding: 12,
+                                    titleFont: { family: 'Outfit', weight: '600' },
+                                    bodyFont: { family: 'Outfit' },
+                                }
+                            }
+                        }
+                    });
+                }
+
+                // Crop distribution chart
+                const ctx2 = document.getElementById('cropDistChart');
+                if (ctx2) {
+                    if (cropDistChartInst) cropDistChartInst.destroy();
+                    cropDistChartInst = new Chart(ctx2, {
+                        type: 'polarArea',
+                        data: {
+                            labels: ['Wheat', 'Rice', 'Cotton', 'Soybean', 'Maize'],
+                            datasets: [{
+                                data: [8421, 7103, 5892, 4317, 3640],
+                                backgroundColor: ['rgba(58,204,125,0.6)', 'rgba(246,173,53,0.6)', 'rgba(226,232,240,0.4)', 'rgba(163,230,53,0.5)', 'rgba(251,191,36,0.5)'],
+                                borderColor: 'transparent',
+                            }]
+                        },
+                        options: {
+                            responsive: true, maintainAspectRatio: false,
+                            scales: { r: { grid: { color: 'rgba(30,51,39,0.5)' }, ticks: { display: false } } },
+                            plugins: {
+                                legend: { position: 'bottom', labels: { color: '#7a9484', font: { family: 'Outfit', size: 11 }, boxWidth: 12, padding: 12 } },
+                                tooltip: {
+                                    backgroundColor: '#111f17', titleColor: '#e8f0eb', bodyColor: '#7a9484',
+                                    borderColor: '#1e3327', borderWidth: 1, cornerRadius: 8, padding: 12,
+                                }
+                            }
+                        }
+                    });
+                }
+            }, 200);
+
+            // Activity feed
+            const activities = [
+                { user:'Amit Patel', action:'received crop recommendation for', target:'Wheat', time:'2 min ago', icon:'fa-leaf', color:'var(--accent)' },
+                { user:'Priya Singh', action:'completed soil analysis for', target:'Farm #4821', time:'8 min ago', icon:'fa-flask', color:'var(--accent-warm)' },
+                { user:'New farmer registered from', action:'', target:'Maharashtra', time:'15 min ago', icon:'fa-user-plus', color:'#60a5fa' },
+                { user:'Rahul Verma', action:'checked weather forecast for', target:'Haryana', time:'22 min ago', icon:'fa-cloud-sun', color:'#a78bfa' },
+                { user:'Sunita Devi', action:'upgraded to Premium plan', target:'', time:'34 min ago', icon:'fa-crown', color:'#fbbf24' },
+                { user:'System', action:'generated monthly report for', target:'Punjab Region', time:'1 hr ago', icon:'fa-file-lines', color:'var(--accent)' },
+            ];
+
+            const feed = document.getElementById('activityFeed');
+            if (feed && feed.children.length === 0) {
+                activities.forEach(a => {
+                    const div = document.createElement('div');
+                    div.className = 'flex items-start gap-3 p-3 rounded-lg transition-colors';
+                    div.style.cssText = 'cursor:default;';
+                    div.onmouseenter = () => div.style.background = 'var(--bg-card-hover)';
+                    div.onmouseleave = () => div.style.background = 'transparent';
+                    div.innerHTML = `
+                        <div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style="background:${a.color}15;">
+                            <i class="fas ${a.icon} text-xs" style="color:${a.color};"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-sm"><span class="font-semibold">${a.user}</span> <span style="color:var(--fg-muted);">${a.action}</span> ${a.target ? `<span class="font-semibold">${a.target}</span>` : ''}</div>
+                            <div class="text-xs mt-0.5" style="color:var(--fg-muted);opacity:0.6;">${a.time}</div>
+                        </div>
+                    `;
+                    feed.appendChild(div);
+                });
+            }
+        }
+
+        /* ==================== HOME PAGE ==================== */
+        function initHomePage() {
+            // Counter animation
+            document.querySelectorAll('[data-count]').forEach(el => {
+                const target = parseInt(el.dataset.count);
+                let current = 0;
+                const increment = target / 60;
+                const timer = setInterval(() => {
+                    current += increment;
+                    if (current >= target) { current = target; clearInterval(timer); }
+                    el.textContent = Math.round(current).toLocaleString();
+                }, 25);
+            });
+
+            // Reveal on scroll
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) entry.target.classList.add('visible');
+                });
+            }, { threshold: 0.1 });
+
+            document.querySelectorAll('#page-home .reveal').forEach(el => observer.observe(el));
+        }
+
+        /* ==================== HERO PARTICLES ==================== */
+        function initHeroParticles() {
+            const canvas = document.getElementById('heroCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            let particles = [];
+            let mouse = { x: -1000, y: -1000 };
+
+            function resize() {
+                canvas.width = canvas.parentElement.offsetWidth;
+                canvas.height = canvas.parentElement.offsetHeight;
+            }
+            resize();
+            window.addEventListener('resize', resize);
+
+            canvas.addEventListener('mousemove', e => {
+                const rect = canvas.getBoundingClientRect();
+                mouse.x = e.clientX - rect.left;
+                mouse.y = e.clientY - rect.top;
+            });
+
+            // Create particles
+            for (let i = 0; i < 80; i++) {
+                particles.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    vx: (Math.random() - 0.5) * 0.3,
+                    vy: (Math.random() - 0.5) * 0.3,
+                    r: Math.random() * 2 + 0.5,
+                    color: Math.random() > 0.7 ? '#f6ad35' : '#3acc7d',
+                    alpha: Math.random() * 0.5 + 0.1,
+                });
+            }
+
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                particles.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    if (p.x < 0) p.x = canvas.width;
+                    if (p.x > canvas.width) p.x = 0;
+                    if (p.y < 0) p.y = canvas.height;
+                    if (p.y > canvas.height) p.y = 0;
+
+                    // Mouse repulsion
+                    const dx = p.x - mouse.x;
+                    const dy = p.y - mouse.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < 120) {
+                        p.x += dx / dist * 1.5;
+                        p.y += dy / dist * 1.5;
+                    }
+
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                    ctx.fillStyle = p.color;
+                    ctx.globalAlpha = p.alpha;
+                    ctx.fill();
+                });
+
+                // Draw connections
+                ctx.globalAlpha = 1;
+                for (let i = 0; i < particles.length; i++) {
+                    for (let j = i + 1; j < particles.length; j++) {
+                        const dx = particles[i].x - particles[j].x;
+                        const dy = particles[i].y - particles[j].y;
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist < 100) {
+                            ctx.beginPath();
+                            ctx.moveTo(particles[i].x, particles[i].y);
+                            ctx.lineTo(particles[j].x, particles[j].y);
+                            ctx.strokeStyle = `rgba(58,204,125,${0.06 * (1 - dist / 100)})`;
+                            ctx.lineWidth = 0.5;
+                            ctx.stroke();
+                        }
+                    }
+                }
+
+                requestAnimationFrame(animate);
+            }
+            animate();
+        }
+
+        /* ==================== NAVBAR SCROLL ==================== */
+        window.addEventListener('scroll', () => {
+            document.getElementById('navbar').classList.toggle('scrolled', window.scrollY > 50);
+        });
+
+        /* ==================== INIT ==================== */
+        document.addEventListener('DOMContentLoaded', () => {
+            initHeroParticles();
+            initHomePage();
+        });
+    </script>
+</body>
+</html>
